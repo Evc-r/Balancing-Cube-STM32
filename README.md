@@ -21,41 +21,37 @@ Keep motor power disconnected during bring-up.
 
 ## Project status
 
-**Current phase: transitioning into firmware development and software integration.** CAD and the first custom PCB design are complete; electrical bring-up and balancing validation remain ahead.
+**Current phase — USB-powered PCB and IMU bring-up complete.** The STM32F411 streams live accelerometer and gyroscope data to CubeScope through the custom PCB. Motor and encoder bring-up are the next hardware milestones.
 
 | Area | Current progress |
 |---|---|
 | Mechanical design / CAD | Complete for the current build |
-| Mechanical assembly | Frame and reaction-wheel assembly completed; final wiring/integration remains |
-| Custom four-layer PCB | First design complete and sent for fabrication; known issues require rework and validation |
-| STM32 connection | Header spacing mismatch identified; plan to connect the board through wires |
-| IMU connection | J7 connector unavailable; plan to solder the IMU wiring directly |
-| Firmware | CubeIMU USB and I²C bench diagnostics available. Motor control remains separate. |
-| Closed-loop balancing | Not yet demonstrated or validated |
+| Mechanical assembly | Frame and reaction-wheel assembly complete. Final wiring and integration remain. |
+| Custom four-layer PCB | Fabricated and tested with USB power. KiCad DRC reported zero violations and zero unconnected items with the enabled rules. |
+| STM32 and IMU | Verified live I²C communication over PB8 (SCL) and PB7 (SDA). The ICM-20948 responded at `0x68` with `WHO_AM_I = 0xEA`. |
+| Firmware and testing | CubeIMU streams diagnostic telemetry over USB CDC. The I²C scan and live IMU pytest runs each passed all 3 checks. The offline suite passed all 84 tests. |
+| CubeScope | Live 3D orientation, gyro calibration, corner mounting correction, and a saved custom balance-angle zero are available. |
+| Closed-loop balancing | Pending motor and encoder bring-up and controller validation. |
 
-### Current hardware issues
+### Hardware notes
 
-- **Power protection:** an unintended VBAT connection was identified that may bypass the protection stage. A trace-isolation/bodge-wire repair is planned. The repair and its effectiveness have not yet been verified.
-- **STM32 header spacing:** the PCB's two long header rows do not match the STM32 board. A wired connection is planned, with a pin-by-pin wiring map and continuity checks before power-up.
-- **IMU J7 connection:** direct-soldered wiring is planned because the connector is unavailable. Pin order, logic compatibility, and strain relief still need verification.
-
-These are open integration tasks, not completed fixes. The first PCB revision should not be treated as a validated design for replication.
+- **Resolved VBAT issue.** An unintended VBAT connection could bypass the power-protection stage. The builder corrected it on the assembled PCB.
+- **STM32 header spacing.** The original PCB footprint has a different row spacing from the STM32 module. Document the final mounting and wiring before another board revision.
+- **IMU wiring.** The I²C scan and live telemetry passed after correcting swapped SDA and SCL connections. Leave the IMU interrupt disconnected when using native USB because J7 pin 8 routes to PA11 (USB D−).
 
 ### Next milestones
 
-1. Document the as-built wiring and verify the PCB rework, power rails, and pin allocation.
-2. Create the STM32CubeIDE project and establish basic diagnostics.
-3. Bring up safe motor PWM/brake control and validate the encoders.
-4. Integrate and characterize the ICM-20948 v2.
-5. Implement attitude estimation, calibration, and fault handling.
-6. Perform output-limited control tests, then tune vertex balancing.
-7. Add edge balancing and usability features after the initial controller is reliable.
+1. Document the as-built wiring and VBAT repair, then verify the power rails and motor connections.
+2. Bring up motor PWM and brake control, and validate the encoders.
+3. Characterize IMU accuracy and timing, then implement onboard attitude estimation and fault handling.
+4. Perform output-limited control tests, then tune vertex balancing.
+5. Add edge balancing and usability features after the initial controller is reliable.
 
 See [JOURNAL.md](JOURNAL.md) for retrospective CAD/PCB notes and future session logs, and [PROJECT_PLAN.md](PROJECT_PLAN.md) for the planned architecture and acceptance criteria.
 
 ### Documentation and project files
 
-The repository currently contains project documentation, not a buildable firmware release. CAD, KiCad source files, manufacturing outputs, photos, and firmware still need to be added here. The existing [project media folder](https://drive.google.com/drive/folders/1Wyz73s2HkP9Nr1Q7drfzrUGMNGJb-3j-?usp=drive_link) is linked for reference.
+The repository includes CAD, KiCad source files, Gerbers, and buildable diagnostic firmware with a simulator, pytest suite, and desktop viewer. See the [CubeScope README](Tests/CubeScope/README.md) for build and setup instructions and the [project media folder](https://drive.google.com/drive/folders/1Wyz73s2HkP9Nr1Q7drfzrUGMNGJb-3j-?usp=drive_link) for project media.
 
 Earlier CAD/PCB work is documented retrospectively without reconstructed work hours. Future sessions should record what changed, evidence, test results, and actual tracked time.
 
@@ -107,7 +103,7 @@ Do not assume that a module accepting 5 V power also has 5 V-safe signal pins.
 
 ## Planned firmware architecture
 
-The architecture, interfaces, safety behavior, and timing values below are implementation targets. Firmware bring-up, execution timing, and successful balancing have not been verified.
+The architecture, interfaces, safety behavior, and timing values below are targets for the onboard balancing controller. CubeIMU bench diagnostics are working on hardware. Controller timing and balancing still need hardware validation.
 
 ```text
 ICM-20948 v2 interrupt
