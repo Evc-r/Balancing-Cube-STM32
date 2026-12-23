@@ -1,0 +1,43 @@
+name: CubeScope CI
+
+on: push
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: Tests/CubeScope
+
+jobs:
+  offline-tests:
+    name: Offline pytest
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: Tests/CubeScope/requirements.txt
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run offline test suite
+        run: python -m pytest offline
+
+  firmware-build:
+    name: STM32F411 firmware build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build CubeIMU
+        run: bash firmware/build.sh
+      - name: Verify firmware checksum
+        run: sha256sum --check CubeIMU.sha256
+        working-directory: Tests/CubeScope/firmware
