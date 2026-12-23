@@ -426,11 +426,12 @@ When making changes:
 
 ## Acknowledgements
 
+- **Evan ([@Evc-r](https://github.com/Evc-r)) — Main contributor and project lead.** Designed the custom PCB, built the mechanical assembly, and led STM32F411 firmware development and ICM-20948 integration. Developed the CubeScope orientation viewer and automated testing with pytest and GitHub Actions.
+- **Ashwathram Prathap ([@ashwathram-prathap](https://github.com/ashwathram-prathap)) — Code contributor.** Assists Evan with writing and refining the project's code.
+
 This project is derived from and inspired by Remigijus's [Self-Balancing-Cube](https://github.com/remrc/Self-Balancing-Cube). The original repository established the mechanical concept, Nidec motor interface, wheel mixing, balance-control structure, and practical build approach.
 
 This repository is an independent STM32F411/ICM-20948 v2 port and will require new firmware, calibration, validation, and gain tuning.
-
-Contributor: Ashwathram Prathap ([@ashwathram-prathap](https://github.com/ashwathram-prathap)).
 
 ## License
 
