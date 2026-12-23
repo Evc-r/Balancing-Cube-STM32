@@ -12,6 +12,13 @@ This version replaces the original ESP32 and MPU6050 with:
 > [!WARNING]
 > This project contains high-speed reaction wheels and a LiPo battery. Incorrect PWM polarity, wiring, firmware, or mechanical assembly can cause an unexpected full-power motor start. Read the safety section and complete every diagnostic stage before enabling closed-loop balancing.
 
+## Bench diagnostics
+
+[CubeScope and CubeIMU](Tests/CubeScope/README.md) include STM32F411 diagnostic
+firmware, USB and I²C checks, a pytest suite and a 3D orientation viewer.
+The viewer supports gyro calibration and a saved corner balance point.
+Keep motor power disconnected during bring-up.
+
 ## Project status
 
 **Current phase: transitioning into firmware development and software integration.** CAD and the first custom PCB design are complete; electrical bring-up and balancing validation remain ahead.
@@ -23,7 +30,7 @@ This version replaces the original ESP32 and MPU6050 with:
 | Custom four-layer PCB | First design complete and sent for fabrication; known issues require rework and validation |
 | STM32 connection | Header spacing mismatch identified; plan to connect the board through wires |
 | IMU connection | J7 connector unavailable; plan to solder the IMU wiring directly |
-| Firmware | Next active development phase: STM32 project setup, peripheral bring-up, and integration |
+| Firmware | CubeIMU USB and I²C bench diagnostics available. Motor control remains separate. |
 | Closed-loop balancing | Not yet demonstrated or validated |
 
 ### Current hardware issues
