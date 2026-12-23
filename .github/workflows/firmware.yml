@@ -1,0 +1,22 @@
+name: STM32F411 firmware build
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  firmware-build:
+    name: STM32F411 firmware build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build CubeIMU
+        run: bash firmware/build.sh
+        working-directory: Tests/CubeScope
+      - name: Verify firmware checksum
+        run: sha256sum --check CubeIMU.sha256
+        working-directory: Tests/CubeScope/firmware

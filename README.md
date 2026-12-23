@@ -1,6 +1,7 @@
 # STM32F411/ICM-20948 v2 Self-Balancing Cube
 
-[![CubeScope CI status on main](https://github.com/Evc-r/Balancing-Cube-STM32/actions/workflows/cubescope-ci.yml/badge.svg?branch=main)](https://github.com/Evc-r/Balancing-Cube-STM32/actions/workflows/cubescope-ci.yml) Offline pytest and STM32F411 firmware build
+[![Offline pytest](https://github.com/Evc-r/Balancing-Cube-STM32/actions/workflows/pytest.yml/badge.svg?branch=main)](https://github.com/Evc-r/Balancing-Cube-STM32/actions/workflows/pytest.yml)
+[![STM32F411 firmware build](https://github.com/Evc-r/Balancing-Cube-STM32/actions/workflows/firmware.yml/badge.svg?branch=main)](https://github.com/Evc-r/Balancing-Cube-STM32/actions/workflows/firmware.yml)
 
 Firmware and integration work for a three-axis reaction-wheel balancing cube based on the open-source [remrc/Self-Balancing-Cube](https://github.com/remrc/Self-Balancing-Cube) project.
 
