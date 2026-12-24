@@ -9,48 +9,53 @@ This version replaces the original ESP32 and MPU6050 with:
 
 - **STM32F411CEU6** microcontroller
 - **ICM-20948 v2 breakout** intelligent IMU
-- Three **Nidec 24H** reaction-wheel motors with integrated drivers and quadrature encoders
+- Three **Nidec 24H** reaction-wheel motors with integrated drivers. The feedback interface on the 12-pin version is still under investigation.
 - **3S LiPo** power system
 
 > [!WARNING]
-> This project contains high-speed reaction wheels and a LiPo battery. Incorrect PWM polarity, wiring, firmware, or mechanical assembly can cause an unexpected full-power motor start. Read the safety section and complete every diagnostic stage before enabling closed-loop balancing.
+> **USB-only diagnostics.** Unplug the LiPo and all motor cables before using the bench firmware. The PCB routes battery voltage to a contact whose function differs between published motor pinouts. STOP releases GPIO pins. It cannot disconnect power or guarantee braking. [See the unresolved pinout](Docs/bench-record.md#motor-connector).
 
 ## Bench diagnostics
 
-[CubeScope and CubeIMU](Tests/CubeScope/README.md) include STM32F411 diagnostic
-firmware, USB and I²C checks, a pytest suite and a 3D orientation viewer.
-The viewer supports gyro calibration and a saved corner balance point.
-Keep motor power disconnected during bring-up.
+[Setup and test commands](Tests/CubeScope/README.md) · [Wiring and readings](Docs/bench-record.md) · [Build journal](JOURNAL.md) · [Project plan](PROJECT_PLAN.md)
+
+| Tool | What it does |
+|---|---|
+| [CubeScope](Tests/CubeScope/README.md#live-orientation-with-cubescope) | Calibrate gyro bias, view the cube in 3D and save the actual corner balance reference. |
+| [MotorMeter](Tests/CubeScope/README.md#motor-2-dc-output-checks-on-v102) | Hold a single logic level for up to 25 seconds to measure it with a multimeter. |
+| [Motor dashboard](Tests/CubeScope/README.md#motor-2-usb-pulse-dashboard) | Run a 3 to 10 second pulse test on PA9 and select the direction logic level on PB13. |
+| [A9Check](Tests/CubeScope/README.md#investigate-pa9-01-with-j2-connected) | Compare idle, weak pull-down, recovery and pull-up readings without driving a motor output. |
+
+![CubeScope displays the tilt from the selected corner alongside the live 3D cube](Docs/images/cubescope.png)
 
 ## Project status
 
-**Current phase — USB-powered PCB and IMU bring-up complete.** The STM32F411 streams live accelerometer and gyroscope data to CubeScope through the custom PCB. Motor and encoder bring-up are the next hardware milestones.
+**December 24, 2026 · USB bench testing.** The STM32 streams motion data and generates timed pulses on the bare A9 pin. The next measurement is the pulse signal at J5 pin 1 on the unloaded PCB. The motors have not been run and the cube has not balanced under control.
 
 | Area | Current progress |
 |---|---|
 | Mechanical design / CAD | Complete for the current build |
 | Mechanical assembly | Frame and reaction-wheel assembly complete. Final wiring and integration remain. |
-| Custom four-layer PCB | Fabricated and tested with USB power. KiCad DRC reported zero violations and zero unconnected items with the enabled rules. |
+| Custom four-layer PCB | Fabricated and tested on USB. The separate V1.02 layout passed DRC after a zone refill. [C8 and revision notes](JOURNAL.md#integration-findings) explain the original four errors. |
 | STM32 and IMU | Verified live I²C communication over PB8 (SCL) and PB7 (SDA). The ICM-20948 responded at `0x68` with `WHO_AM_I = 0xEA`. |
-| Firmware and testing | CubeIMU streams diagnostic telemetry over USB CDC. The I²C scan and live IMU pytest runs each passed all 3 checks. The offline suite passed all 84 tests. |
+| Firmware and testing | 112 offline tests passed locally. The I²C scan and live IMU runs each passed three checks. Four opt-in USB pulse tests passed on the bare control pins. [Test conditions](Docs/bench-record.md#test-results) |
+| Motor 2 logic | Measured 1.65 V average on A9 during a burst and 0 V and 3.3 V on B13. The original J2 check passed 90 repeated trials after an intermittent [PA9 failure](JOURNAL.md#2026-12-24-pa9-investigation). Its cause remains open. |
 | CubeScope | Live 3D orientation, gyro calibration, corner mounting correction, and a saved custom balance-angle zero are available. |
 | Closed-loop balancing | Pending motor and encoder bring-up and controller validation. |
 
 ### Hardware notes
 
 - **Resolved VBAT issue.** An unintended VBAT connection could bypass the power-protection stage. The builder corrected it on the assembled PCB.
-- **STM32 header spacing.** The original PCB footprint has a different row spacing from the STM32 module. Document the final mounting and wiring before another board revision.
+- **STM32 header spacing.** The module sits outside the mismatched sockets. The [seven-jumper map](Docs/bench-record.md#seven-jumper-setup) covers the tested connection.
 - **IMU wiring.** The I²C scan and live telemetry passed after correcting swapped SDA and SCL connections. Leave the IMU interrupt disconnected when using native USB because J7 pin 8 routes to PA11 (USB D−).
 
 ### Next milestones
 
-1. Document the as-built wiring and VBAT repair, then verify the power rails and motor connections.
-2. Bring up motor PWM and brake control, and validate the encoders.
+1. Verify the unloaded J5 pulse path. Resolve the exact driver revision, supply pins, permissible voltages and command format.
+2. Validate the repaired power path and switching stages with current limiting. Establish a reliable stop before any spin test. Identify the feedback signal.
 3. Characterize IMU accuracy and timing, then implement onboard attitude estimation and fault handling.
 4. Perform output-limited control tests, then tune vertex balancing.
 5. Add edge balancing and usability features after the initial controller is reliable.
-
-See [JOURNAL.md](JOURNAL.md) for retrospective CAD/PCB notes and future session logs, and [PROJECT_PLAN.md](PROJECT_PLAN.md) for the planned architecture and acceptance criteria.
 
 ### Documentation and project files
 
@@ -58,17 +63,17 @@ The repository includes CAD, KiCad source files, Gerbers, and buildable diagnost
 
 Earlier CAD/PCB work is documented retrospectively without reconstructed work hours. Future sessions should record what changed, evidence, test results, and actual tracked time.
 
-## Why this is a firmware port, not a board substitution
+## Controller design targets
 
-The original Arduino/ESP32 sketch cannot be compiled unchanged for this hardware. Several subsystems are fundamentally different:
+The working bench build uses STM32duino with HAL calls. The table describes the planned production controller and its differences from the reference sketch.
 
 | Original design | This design |
 |---|---|
 | ESP32 Arduino | STM32CubeIDE and STM32 HAL |
 | MPU6050 raw accelerometer/gyro | ICM-20948 v2 raw accelerometer/gyro with STM32 attitude estimation |
 | Original complementary filter | STM32 complementary/Mahony filter using calibrated ICM-20948 data |
-| GPIO encoder interrupts | STM32 hardware timer encoder mode |
-| ESP32 LEDC PWM | STM32 timer PWM |
+| GPIO encoder interrupts | Timer encoder mode if quadrature outputs are accessible |
+| ESP32 LEDC PWM | STM32 timer output matched to the verified driver protocol |
 | EEPROM API | Versioned internal Flash record with CRC |
 | BluetoothSerial | USB CDC or UART initially |
 | 15 ms `millis()` loop | Deterministic 200 Hz hardware-timed loop |
@@ -81,7 +86,7 @@ The original three-wheel coordinate transformations and controller concept remai
 
 - STM32F411CEU6 board, typically a Black Pill-style board
 - ICM-20948 v2 breakout
-- Three Nidec 24H motors with integrated motor electronics and encoder outputs
+- Three Nidec 24H motors with integrated motor electronics and a verified feedback path
 - 3S LiPo battery and suitable connector
 - Regulated logic supply appropriate for the selected STM32 board and peripherals
 - Motor brake, direction, PWM, and encoder wiring
@@ -146,7 +151,7 @@ Initial timing targets:
 | ICM-20948 accelerometer and gyro sampling | 500 Hz initially |
 | STM32 attitude estimator | 500 Hz initially |
 | Balance controller | 200 Hz initially |
-| Motor PWM | 20 kHz |
+| Motor command | Protocol pending. The original 20 kHz proposal needs driver verification. |
 | Maximum accepted IMU age | 15 ms initially |
 
 The final CubeMX clock tree must also produce a valid peripheral clock if USB CDC is enabled.
@@ -164,7 +169,7 @@ Initial sensing strategy:
 - Magnetometer disabled for balancing initially because motor currents can disturb it
 - DMP integration deferred until the raw-data controller is validated
 
-SPI is preferred for deterministic high-rate acquisition. I2C is acceptable for initial testing if the breakout exposes it more conveniently. Connect and use the data-ready interrupt. Every accepted sample must be timestamped locally, checked for plausibility, and monitored for staleness.
+The current firmware polls the IMU over I²C. A higher-rate implementation may use SPI or a data-ready interrupt on a separate pin. Keep J7.8 off PA11 while using native USB. Every accepted sample must be timestamped locally, checked for plausibility, and monitored for staleness.
 
 The exact v2 breakout must be inspected for its regulator, level shifting, pull-ups, address selection, and exposed interrupt/chip-select pins. The bare ICM-20948 has lower VDDIO limits than the STM32's 3.3 V logic, so compatibility depends on the breakout circuitry.
 
@@ -259,9 +264,9 @@ PROJECT_PLAN.md          Detailed engineering plan
 README.md                 Project overview and bring-up guide
 ```
 
-## Bring-up order
+## Planned controller bring-up
 
-Do not skip ahead to balance tuning. Each stage is a gate for the next.
+These are acceptance checks for the eventual powered controller. The [USB test procedure](Tests/CubeScope/README.md) covers the current diagnostic firmware.
 
 ### 1. Power and MCU
 
@@ -278,7 +283,7 @@ Do not skip ahead to balance tuning. Each stage is a gate for the next.
 - Measure the real zero-torque PWM polarity.
 - Confirm reset and debugger attachment never start a motor.
 
-The reference Nidec interface uses active-low PWM. Treat that as a hypothesis to verify electrically, not an assumption.
+The reference project uses active-low PWM. Confirm the actual driver interface before choosing a control waveform.
 
 ### 3. Encoders
 
@@ -327,7 +332,7 @@ Only after vertex balance is reliable:
 
 ## Serial interface
 
-Initial transport will be UART or USB CDC. Planned commands include:
+CubeIMU uses [USB CDC diagnostic commands](Docs/bench-record.md#usb-commands). The following commands are planned for the balancing controller.
 
 ```text
 help
@@ -377,7 +382,7 @@ Physical precautions:
 
 ## Testing and telemetry
 
-Host-side tests are planned for:
+The [offline suite](Tests/CubeScope/offline/) covers the diagnostic tools and desktop orientation calculations. The production controller will need tests for the following behaviors.
 
 - Quaternion normalization, inversion, and sign handling
 - Reference-orientation error
@@ -429,7 +434,7 @@ When making changes:
 
 ## Acknowledgements
 
-- **Evan Chiu ([@Evc-r](https://github.com/Evc-r)) — Main contributor and project lead.** Designed the custom PCB, built the mechanical assembly, and led STM32F411 firmware development and ICM-20948 integration. Developed the CubeScope orientation viewer and automated testing with pytest and GitHub Actions.
+- **Evan Chiu ([@Evc-r](https://github.com/Evc-r)) — Main contributor and project lead.** Designed the custom PCB, built the mechanical assembly, and led STM32F411 firmware development and ICM-20948 integration. Developed CubeScope, the USB motor diagnostics and automated testing with pytest and GitHub Actions.
 - **Ashwathram Prathap ([@ashwathram-prathap](https://github.com/ashwathram-prathap)) — Code contributor.** Assists Evan with writing and refining the project's code.
 
 This project is derived from and inspired by Remigijus's [Self-Balancing-Cube](https://github.com/remrc/Self-Balancing-Cube). The original repository established the mechanical concept, Nidec motor interface, wheel mixing, balance-control structure, and practical build approach.

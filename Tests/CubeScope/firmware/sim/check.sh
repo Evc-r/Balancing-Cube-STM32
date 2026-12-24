@@ -11,6 +11,9 @@ import sys
 from imu import capture, check_stationary
 from bus_scan import scan
 
+subprocess.run([sys.argv[1], "meter"], check=True, timeout=3)
+subprocess.run([sys.argv[1], "pulse"], check=True, timeout=3)
+
 class Replay(BytesIO):
     timeout = 1.0
     write_timeout = 1.0

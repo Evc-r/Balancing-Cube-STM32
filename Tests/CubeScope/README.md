@@ -1,5 +1,10 @@
 # Balancing cube | STM32F411CE and ICM-20948
 
+[Bench wiring and results](../../Docs/bench-record.md) · [Build journal](../../JOURNAL.md) · [PA9 troubleshooting](#investigate-pa9-01-with-j2-connected)
+
+> [!WARNING]
+> Use USB power only. Unplug the LiPo and all motor cables. These tools can drive GPIO pins. STOP releases the pins and cannot remove motor power. Leave PA8 and the J7.8 interrupt disconnected.
+
 ## First run
 
 Open PowerShell in `Tests/CubeScope` on Windows with Python 3.14 installed.
@@ -18,8 +23,125 @@ STM32CubeProgrammer in DFU mode or, with CubeIMU already installed, run
 `SER=` on the STM32 port. Restart the viewer after editing this file.
 Board identity, calibration files and flash backups stay local.
 
-If your board needs the diagnostic firmware, follow [Install CubeIMU](#install-cubeimu).
-If it already runs CubeIMU, skip flashing and check [the IMU wiring](#connect-the-imu).
+For a new board, follow [Install CubeIMU](#install-cubeimu), then check
+[the IMU wiring](#connect-the-imu). Earlier CubeIMU builds can stream motion
+data without supporting the meter, pulse or PA9 commands. If the tool reports
+an unsupported command, check the firmware version before changing wiring.
+
+## Motor 2 USB pulse dashboard
+
+![Live PA9 pulse settings and readback during a USB test](../../Docs/images/pulse-bench.png)
+
+Use the pulse bench with **USB power only**. Unplug the LiPo and all motor
+cables from the PCB. Keep PA8 disconnected. A powered motor may respond
+unpredictably to these logic levels. The motor's controller supply, brake
+and direction inputs still need independent verification.
+
+1. Leave the STM32 outside the sockets with A9, B13 and B15 free for the
+   first run. Close CubeScope, MotorMeter and other serial tools. Use the
+   current CubeIMU build with the pulse commands.
+2. Open **MotorDashboard.cmd**, choose **Bare STM32 pins**, confirm the
+   wiring and click **Connect + check**. The app checks the board serial,
+   firmware reply and weak pull readings before enabling a burst.
+3. Click **Run pulse test**. The default six-second burst ramps from 20 to
+   100 Hz over one second, holds for four seconds and ramps back down for
+   one second. Use **STOP** or **Esc** with the window in focus to end it early.
+4. Look for **LOW and HIGH observed** and **Pins released**. The dashed
+   trace is the plan. The solid trace shows timer setpoints received from the
+   board. The PA9 readback samples the pin until both levels have appeared.
+   It cannot verify the exact frequency, duty cycle, J5 waveform or motor RPM.
+5. Select **Disconnect** and unplug USB before moving jumpers. To repeat on
+   the unloaded PCB, follow the J2 table below and choose **J2 jumpers fitted**.
+   Keep every motor and the battery unplugged.
+
+PA9 uses TIM1 channel 2 at 50% duty. Choose 20–500 Hz and 3–10 seconds.
+PB13 holds the selected logic level throughout the burst. The software
+does not assign a physical spin direction to that level. PB15 stays an input.
+IMU sampling pauses during each burst and resumes after release.
+
+STOP returns the three pins to input mode. It cannot cut power or apply
+a mechanical brake. The firmware also releases the pins on loss of USB DTR,
+500 ms without a heartbeat, a conflicting command, or burst expiry. The
+heartbeat check depends on the firmware loop running. Unplug USB if the
+dashboard cannot confirm a stop.
+
+Run the offline tests with `run.cmd offline` and the firmware simulator with
+`wsl -d Ubuntu -- bash firmware/sim/check.sh`. The following separate
+hardware tests **drive A9 and B13**. Run them only after confirming the
+bare STM32 setup in step 1 and disconnecting the dashboard.
+
+```powershell
+$env:CUBESCOPE_PULSE_TEST = 'USB_ONLY_BARE_PINS'
+try { .\.venv\Scripts\python.exe -m pytest bench/test_pulse_usb.py }
+finally { Remove-Item Env:CUBESCOPE_PULSE_TEST }
+```
+
+### Investigate PA9 (01) with J2 connected
+
+Use USB power only, with the motor cables and LiPo unplugged. Disconnect
+the dashboard and close other serial tools. Open **A9Check.cmd** to capture
+the original wiring check and a separate input-only trace. Each row shows
+five digital readings at approximately 0, 0.1, 1, 5 and 50 ms after selecting
+the input mode. The order is idle, weak pull-down, release, weak pull-up,
+then idle again. The firmware checks GPIOA input mode and pull configuration
+at the end of each row and compares the final sample to the input register.
+
+With R18 connected to a powered 3.3 V rail, PA9 should normally stay HIGH.
+An idle HIGH alone cannot establish that the pull-up will hold under load.
+If the trace shows a change, record the result before resetting or moving
+the wiring. To measure the loaded voltage, set the meter to DC volts with
+black on STM32 GND and red on A9. Press Enter at the prompt to hold the
+internal weak pull-down for 15 seconds. It releases automatically. Press Q
+instead to exit without the hold.
+
+The J2 check still requires `11 00 00`. If it receives `01 00 00`, the
+dashboard requests a new trace and reports it while keeping the outputs
+disabled. A trace describes that retest only. It cannot identify a past
+transient or measure an analog voltage.
+
+## Motor 2 DC output checks on V1.02
+
+![J2 and J5 pin positions on V1.02 with the battery terminal at the bottom](../../Docs/images/j2-j5.png)
+
+Use **USB power only**. Unplug the LiPo, all motors and other power sources.
+Leave PA8 disconnected. The static test levels could cause motion on a powered
+drive. Close CubeScope and other serial tools before starting.
+
+1. Start with the STM32 outside the PCB sockets. Leave A9, B13 and B15 free.
+   The existing 3V3, GND, B8 and B7 IMU jumpers can stay in place.
+2. Put the black lead in COM and the red lead in V/Ω. Select DC volts
+   (20 V range if manual). Clip black to STM32 GND, then touch red to 3V3
+   to confirm approximately 3.3 V. Lift the red probe before the pin check.
+3. Open **MotorMeter.cmd**. Confirm USB-only wiring, leave the J2 checkbox
+   clear and select **Connect and check pins**. The firmware tries weak
+   pull-down and pull-up resistors. An unloaded pin should read low then
+   high (01). If any check fails, leave outputs disabled and inspect wiring
+   with power removed.
+4. Probe A9. Click **LOW**, read the meter, wait for release, then click
+   **HIGH**. Repeat on B13 and B15. Each should read near 0 V and 3.3 V
+   respectively. The display shows the target. Record the actual meter
+   voltage during the countdown. A released pin may float.
+5. Press **Esc** to release the pins and close the serial connection.
+   Unplug USB before moving jumpers. After all three pins pass, connect
+   the matching J2 positions below, restore USB and select both checkboxes.
+   The PCB has a pull-up on the speed signal and transistor inputs on the
+   other two signals. The panel checks for those loads before enabling outputs.
+
+| STM32 marking | PCB socket | What to probe with USB only |
+| --- | --- | --- |
+| A9 | J2 pin 6 | J5 pin 1 should follow A9 through R17. |
+| B13 | J2 pin 2 | Check the logic input at J2. J5 pin 4 needs VBAT for a driven high. |
+| B15 | J2 pin 4 | Check the logic input at J2. HIGH turns Q1 on and pulls J5 pin 3 low. With B15 LOW the collector may float. |
+
+For a defined reading on J5 pin 3 when Q1 is off, install a temporary
+10 kΩ pull-up to PCB 3V3 with **all power removed** and motors unplugged.
+Remove it with power off after the test. Never jumper that pin directly to 3V3.
+These checks cover DC logic only. They do not establish the motor protocol,
+brake polarity at the motor, speed control, or suitability for battery power.
+
+The firmware drives one pin for up to 25 seconds, pauses IMU sampling during
+the hold and restores input mode on stop, timeout or loss of USB DTR. The
+other two pins remain inputs. If STOP is unconfirmed, unplug USB.
 
 ## Live orientation with CubeScope
 
@@ -101,7 +223,7 @@ Open PowerShell in this folder and run `.\run.cmd`. The launcher uses the local
 | PowerShell command | What it checks |
 | --- | --- |
 | `.\run.cmd` | USB identification and serial access only |
-| `.\run.cmd offline` | Host parser, sensor limits and backup safeguards with simulated inputs |
+| `.\run.cmd offline` | Protocol, simulated sensor, calibration, viewer, motor dashboard and backup tests |
 | `.\run.cmd --bare` | USB and an explicit NO_DEVICE record from CubeIMU on the MCU alone |
 | `.\run.cmd --scan` | Line states, I²C address acknowledgments and ICM-20948 identity |
 | `.\run.cmd --imu` | USB and 20 consecutive fresh accelerometer and gyro samples from a stationary IMU |
@@ -196,9 +318,11 @@ power before continuity tests.
 ## Diagnostic output
 
 CubeIMU listens for the USB DTR signal before probing I²C at 100 kHz.
-The hardware modes assert DTR. Only `--scan` sends an application command.
-The sketch never initializes a motor, brake or PWM channel. Keep motor power
-isolated even during reset and bootloader operation.
+The sensor modes assert DTR. The scanner sends `SCAN`. The meter and
+pulse tools use separate commands that can drive GPIO. Keep motor power
+isolated even during reset and bootloader operation. See the
+[command reference](../../Docs/bench-record.md#usb-commands) for the
+input-only checks and the commands that drive the pins.
 
 The firmware sends decimal CSV lines at about 10 Hz. Each sample contains
 `CUBE1,S,seq,ms,address,who,pwr1,pwr2,acc_cfg,gyro_cfg,ax,ay,az,gx,gy,gz`.
@@ -220,7 +344,9 @@ Run the following from this directory with Ubuntu WSL. The build script pins
 Arduino CLI 1.5.1 and STM32 core 3.1.0. Its generic F411CE target uses the
 internal oscillator, matching the original USB board descriptor. The actual
 crystal frequency has not been verified. The simulator compiles the same
-sketch with a simulated Wire bus and feeds the output to the Python parser.
+sketch with simulated I²C, GPIO and timer hardware. It checks the command
+handlers, pin release, timeouts and rollovers, then feeds simulated sensor
+output to the Python parser.
 
 ```powershell
 wsl -d Ubuntu -- bash firmware/build.sh

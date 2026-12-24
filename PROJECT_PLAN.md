@@ -2,11 +2,18 @@
 
 ## Current progress
 
-CAD and mechanical assembly are completed. The first custom four-layer PCB design is completed and was sent for fabrication. The project is moving into firmware development/software integration. PCB rework and electrical validation are still pending; firmware bring-up and successful balancing have not been verified.
+**December 24, 2026.** The frame and four-layer PCB are assembled. Evan corrected the VBAT bypass on the assembled PCB. The header spacing mismatch led to a wired STM32 connection. See the [bench record](Docs/bench-record.md) for the pin map, measurements and test boundaries.
 
-The custom PCB is part of the current build. A VBAT connection may bypass the protection circuit; a bodge repair is planned, but its completion and effectiveness are unverified. The STM32 header spacing is incorrect, so a wired STM32 connection is planned. The J7 IMU connector is unavailable, so directly soldering its wiring is planned. These repairs and connections have not been verified.
+| Milestone | Evidence so far | Still open |
+|---|---|---|
+| M0 hardware | USB wiring and supply continuity checks. VBAT repair reported complete. | Powered verification of the protection circuit, mounting, motor voltages and pin functions |
+| M1 MCU | STM32duino diagnostic build, DFU backup and readback, USB CDC telemetry | Production CubeMX project, clock measurements and fault reporting |
+| M2 motor logic | Motor 2 DC checks, bare-pin pulse generation, stop and heartbeat timeout | Measure J5.1 during a burst. Verify the protocol, brake, direction stage and reset behavior under controlled power before running a motor. |
+| M3 feedback | Traced J5.5 to the PA8 input network | Determine whether this is a status line or usable motion feedback. Leave PA8 disconnected. |
+| M4 IMU | I²C identity and live samples, host gyro calibration and cube-frame visualization | Onboard estimation, accuracy, data age and timing under load |
+| Later milestones | The desktop viewer can save a balance reference. | Controller calibration, fault handling, wheel control and physical balancing |
 
-The architecture, rates, and interfaces below are **implementation targets**, not measured performance or completed firmware. M0 remains an open validation gate; M1–M9 are upcoming milestones. See [README.md](README.md) for the status summary and [JOURNAL.md](JOURNAL.md) for progress notes.
+Work on USB diagnostics proceeded while M0 remained open. The following controller design and exit criteria are targets. See the [journal](JOURNAL.md) for failures, corrections and retests.
 
 ## 1. Goal
 
@@ -14,7 +21,7 @@ Port and improve the control system from [remrc/Self-Balancing-Cube](https://git
 
 - STM32F411CEU6 microcontroller, with an assumed 25 MHz HSE to confirm and a target 100 MHz system clock
 - ICM-20948 v2 breakout IMU
-- Three Nidec 24H reaction-wheel motors with direction, active-low PWM, shared brake, and quadrature encoders
+- Three Nidec 24H reaction-wheel motors with integrated drivers. The control and feedback interfaces require verification.
 - 3S LiPo power system
 
 The first release target is safe, repeatable vertex balancing. Edge balancing and wireless tuning come afterward.
@@ -25,7 +32,7 @@ The first release target is safe, repeatable vertex balancing. Edge balancing an
 
 - Integration and validation of the existing custom four-layer PCB
 - Native STM32CubeIDE/HAL firmware
-- Three 20 kHz motor PWM outputs
+- Three timer outputs configured for the verified motor protocol
 - Three direction outputs and one shared brake output
 - Three hardware quadrature encoder interfaces where pin mapping permits
 - ICM-20948 v2 quaternion and calibrated gyro acquisition
@@ -183,8 +190,8 @@ Complete the CubeMX pin allocation before permanent harness or PCB wiring. If al
 
 ### Motor interface
 
-- PWM frequency: 20 kHz.
-- Preserve active-low PWM until verified with a meter or oscilloscope.
+- Resolve the conflicting motor pin 10 and 11 assignments before applying power. Identify the supply, logic voltage limits and brake state for the specific driver revision.
+- The original 20 kHz active-low PWM proposal is provisional. Check for step or frequency control before choosing timer settings. The USB diagnostic's 20 to 500 Hz range is for testing disconnected logic.
 - Initialize every PWM compare register to zero-torque before releasing brake.
 - Keep the shared brake asserted during boot, faults, Flash writes, and debugger halts.
 - Test one motor at a time with a low command limit.
@@ -199,7 +206,7 @@ Complete the CubeMX pin allocation before permanent harness or PCB wiring. If al
 
 ### ICM-20948 v2
 
-Prefer SPI if the exact ICM-20948 v2 breakout board exposes it correctly. Otherwise use 400 kHz I2C with INT and RESET connected.
+The USB diagnostic polls I²C at 100 kHz. Evaluate SPI or faster I²C for the controller. Route any future interrupt to a free GPIO. J7.8 shares PA11 with USB D−.
 
 Inspect the exact breakout for:
 
@@ -408,8 +415,8 @@ Invalid magic, version, length, or CRC must load safe defaults and require calib
 
 ### M0 - Hardware confirmation
 
-- Document and verify the planned VBAT/protection repair before powering the integrated system; confirm the intended power path and protection behavior.
-- Map and continuity-check the planned wired STM32 connection and direct-soldered IMU connection.
+- Verify the repaired VBAT path and protection behavior with the motors disconnected and a current-limited supply.
+- Check the final harness against the documented jumper map and verify mechanical retention.
 - Record exact STM32 board and ICM-20948 v2 breakout module.
 - Confirm motor connector, encoder type, and logic voltage.
 - Confirm battery, regulator, divider, and brake wiring.
@@ -428,9 +435,9 @@ Exit: measured clock and stable diagnostics.
 
 ### M2 - Motor and brake diagnostics
 
-- Configure PWM, direction, and shared brake.
-- Reproduce the reference motor test at low command.
-- Confirm true zero-torque PWM polarity.
+- Verify the speed command, direction and shared brake signals against the actual motor electronics.
+- Establish the zero-torque state and independent power cutoff before commanding motion.
+- Test one secured motor at a time after the electrical checks pass.
 
 Exit: each motor runs independently in both directions, and resets never cause motion.
 
@@ -560,15 +567,9 @@ Edge balancing may be released later if it is not reliable enough for v0.1.0.
 
 ## 18. Immediate next actions
 
-Before powered bring-up: document the PCB rework, verify the intended power path and protection behavior after the planned repair, and check the STM32/IMU wiring against the schematic. Add CAD, KiCad sources, and photos to the repository as they become available. Start session-based journaling and time tracking with firmware work.
-
-1. Document both sides and pin labels of the exact STM32F411 and ICM-20948 v2 breakout boards.
-2. Confirm the 25 MHz HSE and decide whether USB CDC is required.
-3. Build the complete pin inventory and CubeMX timer allocation.
-4. Measure motor encoder logic voltage and determine pull-up requirements.
-5. Create the STM32CubeIDE project and UART diagnostics.
-6. Implement brake-safe boot behavior before applying motor power.
-7. Bring up one PWM channel and motor at low command.
-8. Bring up its encoder in timer encoder mode.
-9. Repeat for all motors and encoders.
-10. Implement ICM-20948 v2 communication and log quaternion, gyro, interval, age, and accuracy before writing balance-control code.
+1. With the battery and all motors unplugged, check the pulse at J5.1. If PA9 returns `01` again with J2 connected, [capture the trace and loaded voltage](Tests/CubeScope/README.md#investigate-pa9-01-with-j2-connected) before disturbing the setup.
+2. Match the fabricated copper to the correct layout revision and document the VBAT repair. Resolve the [motor pin 10/11 conflict](Docs/bench-record.md#motor-connector), trace the remaining cable contacts and confirm driver limits and protocol.
+3. Verify the protection stage and rails with current limiting and the motors disconnected. Check the switching stages, startup state and independent power cutoff before a powered motor test.
+4. Identify the feedback signal and its electrical limits before connecting PA8. Choose a timer or other interface based on the measured signal.
+5. Confirm the crystal frequency and assign CubeMX pins and timers. Reserve PA11 for USB if retained. Bring up the production firmware and compare onboard IMU timing and attitude against the bench data.
+6. Record test conditions, results, faults and actual time in the [journal](JOURNAL.md) after each session.

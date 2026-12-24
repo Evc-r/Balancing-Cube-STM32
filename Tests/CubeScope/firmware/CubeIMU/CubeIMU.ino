@@ -1,5 +1,6 @@
 #include <Wire.h>
 #include "Bus.h"
+#include "Meter.h"
 
 namespace {
 constexpr uint8_t WHO = 0x00, PWR1 = 0x06, PWR2 = 0x07, STATUS = 0x1A;
@@ -86,17 +87,20 @@ bool sample() {
 }
 
 void setup() {
+  meter::release();
   Serial.begin(115200);
   bus::inputs(INPUT);
   delay(200);
 }
 
 void loop() {
-  if (!Serial.dtr()) {
-    delay(10);
+  const auto action = meter::service();
+  if (action == meter::Action::Pulse) return;
+  if (action == meter::Action::Pause) {
+    delay(1);
     return;
   }
-  if (bus::scanRequested()) {
+  if (action == meter::Action::Scan) {
     address = 0;
     bus::scan();
     delay(20);

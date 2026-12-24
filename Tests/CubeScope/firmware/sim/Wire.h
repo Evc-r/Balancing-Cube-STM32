@@ -6,18 +6,21 @@
 #include <string>
 
 constexpr int PB7 = 7, PB8 = 8;
+constexpr int PA9 = 9, PB13 = 13, PB15 = 15;
 uint32_t ticks;
 uint32_t millis() { return ticks; }
 void delay(uint32_t ms) { ticks += ms; }
 
 struct {
-  std::string command;
+  std::string command, reply;
+  bool connected = true;
+  int space = 127;
   int available() { return int(command.size()); }
   int read() { char b = command.at(0); command.erase(0,1); return b; }
   void begin(int rate) { assert(rate == 115200); }
-  bool dtr() { return true; }
-  int availableForWrite() { return 127; }
-  void print(const char *s) { std::fputs(s, stdout); }
+  bool dtr() { return connected; }
+  int availableForWrite() { return space; }
+  void print(const char *s) { reply += s; std::fputs(s, stdout); }
 } Serial;
 
 struct SimBus {
@@ -64,11 +67,11 @@ struct SimBus {
   int read() { return data[bank][reg++]; }
 } Wire;
 
-enum PinMode { INPUT, INPUT_PULLDOWN, INPUT_PULLUP, OUTPUT_OPEN_DRAIN };
+enum PinMode { INPUT, INPUT_PULLDOWN, INPUT_PULLUP, OUTPUT_OPEN_DRAIN, OUTPUT, PWM };
 enum { LOW, HIGH };
 enum { HAL_OK, HAL_ERROR, HAL_BUSY, HAL_TIMEOUT };
 constexpr int I2C_MEMADD_SIZE_8BIT=1, HAL_I2C_ERROR_AF=4, HAL_I2C_ERROR_TIMEOUT=32, I2C_FLAG_BUSY=2;
-unsigned micros() { static unsigned t; return ++t; }
+unsigned micros() { static unsigned t; return ticks * 1000u + ++t; }
 void delayMicroseconds(unsigned) {}
 bool __HAL_I2C_GET_FLAG(SimBus *, int) { return Wire.scenario == "busy"; }
 int HAL_I2C_GetError(SimBus *) { return HAL_I2C_ERROR_AF; }
@@ -88,14 +91,49 @@ int HAL_I2C_Mem_Write(SimBus *w, int addr, int reg, int, uint8_t *data, size_t n
   return w->endTransmission();
 }
 
+struct MeterPin {
+  int id;
+  const char *name;
+  PinMode mode = INPUT;
+  int latch = LOW, forced = -1;
+  unsigned pulls = 0;
+};
+MeterPin pins[] = {{PA9,"PA9"}, {PB13,"PB13"}, {PB15,"PB15"}};
+bool allowDrive = false;
+struct SimGPIO {
+  unsigned IDR = 0, PUPDR = 0, MODER = 0;
+} simPortA;
+SimGPIO *const GPIOA = &simPortA;
+MeterPin *meterPin(int pin) {
+  for (auto &p : pins) if (p.id == pin) return &p;
+  assert(pin == PB7 || pin == PB8);
+  return nullptr;
+}
 int scl=1, sda=1;
 unsigned clocks=0, byteOnBus=0, probes=0;
 PinMode mode=INPUT;
 void pinMode(int pin, PinMode m) {
-  assert(pin==PB7 || pin==PB8);
+  if (auto *p = meterPin(pin)) {
+    assert(m != OUTPUT_OPEN_DRAIN);
+    if (m == OUTPUT) {
+      assert(allowDrive);
+      for (auto &other : pins) assert(&other == p || other.mode == INPUT);
+    }
+    p->mode = m;
+    if (pin == PA9) {
+      GPIOA->PUPDR = (m == INPUT_PULLDOWN ? 2u : m == INPUT_PULLUP ? 1u : 0u) << 18;
+      GPIOA->MODER = unsigned(m == OUTPUT) << 18;
+      GPIOA->IDR = unsigned(p->forced < 0 ? m == INPUT_PULLUP : p->forced == HIGH) << 9;
+    }
+    return;
+  }
   mode=m;
 }
 void digitalWrite(int pin, int value) {
+  if (auto *p = meterPin(pin)) {
+    p->latch = value;
+    return;
+  }
   if (mode!=OUTPUT_OPEN_DRAIN) assert(value==HIGH);
   if (pin==PB7) {
     if (scl && sda && !value) clocks = byteOnBus = 0;
@@ -110,6 +148,15 @@ void digitalWrite(int pin, int value) {
   }
 }
 int digitalRead(int pin) {
+  if (auto *p = meterPin(pin)) {
+    if (p->mode == INPUT_PULLDOWN) p->pulls |= 1;
+    if (p->mode == INPUT_PULLUP) {
+      assert(p->pulls & 1);
+      p->pulls |= 2;
+    }
+    if (p->forced >= 0) return p->forced;
+    return (p->mode == OUTPUT || p->mode == PWM) ? p->latch : int(p->mode == INPUT_PULLUP);
+  }
   if (Wire.scenario=="held" && pin==PB7) return LOW;
   if (mode!=OUTPUT_OPEN_DRAIN) return HIGH;
   if (pin==PB8) return scl;

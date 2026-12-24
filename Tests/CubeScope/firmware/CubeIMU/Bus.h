@@ -119,18 +119,4 @@ void scan() {
   Serial.print(line);
 }
 
-bool scanRequested() {
-  static unsigned pos = 0;
-  constexpr char cmd[] = "SCAN\n";
-  for (int n = 0; n < 32 && Serial.available(); ++n) {
-    int c = Serial.read();
-    if (c == '\n') {
-      bool match = pos == 4;
-      pos = 0;
-      if (match) return true;
-    } else if (pos < 4 && c == cmd[pos]) ++pos;
-    else pos = 5;
-  }
-  return false;
-}
 }
